@@ -229,7 +229,7 @@ Chưa thấy trong bản tin OCS: đăng ký / hủy gói, đổi gói (ChangeBr
 
 | Mã | Tên | Lý do | Ghi chú |
 |---|---|---|---|
-| E06 | Cuộc gọi thất bại | Không có CDR cuộc gọi, không có cuộc gọi lỗi. | OCS cũng báo chưa có loại CDR này. CDR_Voice của OCS chỉ ghi cuộc gọi đã tính cước, không có cuộc gọi lỗi. |
+| E06 | Cuộc gọi thất bại | Có CDR thoại (OCS CDR_Voice) nhưng chỉ ghi cuộc gọi đã tính cước, không có cuộc gọi lỗi. | OCS cũng báo chưa có loại CDR cuộc gọi lỗi. |
 | U03 | Tra cứu số dư / gắn gợi ý inline | Không có tín hiệu tra cứu *101#. | OCS không có CDR loại này. |
 | E_SEGMENT_UPDATE | Cập nhật phân khúc KH | Không có dữ liệu phân khúc. | Cần dữ liệu CRM hoặc quy tắc phân khúc. |
 
