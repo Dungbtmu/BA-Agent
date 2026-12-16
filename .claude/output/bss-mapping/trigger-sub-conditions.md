@@ -38,29 +38,33 @@
 
 | Mã trigger | Tên trường kỹ thuật | Tên điều kiện nghiệp vụ | Kiểu dữ liệu | Toán tử hỗ trợ | Giá trị mẫu / mặc định | Mức độ | Ghi chú nghiệp vụ | Logic mặc định | Nguồn dữ liệu |
 |---|---|---|---|---|---|---|---|---|---|
-| E01 | lifecycle_number | Số lần kích hoạt | integer | =, !=, >, >= | 1 | Bắt buộc |  | AND | BSS/OCS API Event |
-| E01 | activation_date | Ngày giờ kích hoạt | datetime | BEFORE, AFTER, BETWEEN | 2026-06-23 08:30:00 | Bắt buộc |  | AND | BSS/OCS API Event |
-| E01 | sim_type | Loại SIM | enum | =, !=, IN, NOT IN | PHYSICAL, ESIM | Tùy chọn | SIM vật lý hay eSIM | AND | BSS/OCS API Event |
-| E01 | package_code | Gói cước hiện tại | string | =, !=, IN, NOT IN, IS NULL | GOI_DATA_70K | Tùy chọn |  | AND | BSS/OCS API Event |
-| E01 | segment_age | Phân khúc tuổi | enum | =, IN, NOT IN | 19-24 | Tùy chọn | Chỉ có khi KH đăng ký qua eKYC | AND | BSS/OCS API Event |
-| E01 | segment_job | Phân khúc nghề nghiệp | enum | IN | STUDENT, WORKER, OFFICE, DRIVER, OTHER | Tùy chọn | Chỉ có khi KH đăng ký qua eKYC | AND | BSS/OCS API Event |
-| E01 | hours_since_activation | Số giờ từ khi kích hoạt | integer | >=, <= | 1899-12-30 00:00:00 | Bắt buộc | Thời gian từ mốc NGAY_0 | AND | BSS/OCS API Event |
-| E01 | activation_source | Nguồn kích hoạt | enum | IN | AGENT, ONLINE, ESIM | Tùy chọn | Kênh KH dùng để kích hoạt SIM | AND | BSS/CRM |
-| E01 | nationality | Quốc tịch | enum | IN, NOT IN | VN, ROW | Tùy chọn | Để gửi nội dung đúng ngôn ngữ | AND | BSS/CRM eKYC |
+| E01 | lifecycle_number | Số lần kích hoạt | integer | =, !=, >, >= | 1 | Bắt buộc | Đếm theo cặp số + `SUB_ID` trong sổ kích hoạt của CVM | AND | CVM tự tính từ OCS `CDR_ACTIVE` |
+| E01 | activation_date | Ngày giờ kích hoạt | datetime | BEFORE, AFTER, BETWEEN | 2026-06-23 08:30:00 | Bắt buộc | Mốc NGAY_0 | AND | OCS `CDR_ACTIVE` vị trí 23 `EVENT_BEGIN_TIME` |
+| E01 | sim_type | Loại SIM | enum | =, !=, IN, NOT IN | PHYSICAL, ESIM | Tùy chọn | SIM vật lý hay eSIM. Không có trong bản tin OCS — giai đoạn sau | AND | BSS/eSIM Portal (giai đoạn sau) |
+| E01 | package_code | Gói cước hiện tại | string | =, !=, IN, NOT IN, IS NULL | 2 | Tùy chọn | Mã gói cước nền; cần danh mục để đổi ra tên | AND | OCS `CDR_ACTIVE` vị trí 24 `PRICE_PLAN_ID` |
+| E01 | segment_age | Phân khúc tuổi | enum | =, IN, NOT IN | 19-24 | Tùy chọn | Chỉ có khi KH đăng ký qua eKYC — giai đoạn sau | AND | eKYC/CRM (giai đoạn sau) |
+| E01 | segment_job | Phân khúc nghề nghiệp | enum | IN | STUDENT, WORKER, OFFICE, DRIVER, OTHER | Tùy chọn | Chỉ có khi KH đăng ký qua eKYC — giai đoạn sau | AND | eKYC/CRM (giai đoạn sau) |
+| E01 | hours_since_activation | Số giờ từ khi kích hoạt | integer | >=, <= | 1 | Bắt buộc | Thời điểm xét trừ NGAY_0, làm tròn xuống theo giờ | AND | CVM tự tính |
+| E01 | activation_source | Nguồn kích hoạt | enum | IN | AGENT, ONLINE, ESIM | Tùy chọn | Kênh KH dùng để kích hoạt SIM — giai đoạn sau | AND | BSS/CRM (giai đoạn sau) |
+| E01 | nationality | Quốc tịch | enum | IN, NOT IN | VN, ROW | Tùy chọn | Để gửi nội dung đúng ngôn ngữ — giai đoạn sau | AND | BSS/CRM eKYC (giai đoạn sau) |
 
 #### Logic nghiệp vụ chi tiết
 
+> Cập nhật 2026-12-16: nguồn đổi sang bản tin OCS `CDR_ACTIVE` qua Kafka. Đặc tả đầy đủ: `trigger-spec-e01.md`.
+
 **Điều kiện kích hoạt (AND):**
-- `resource.msisdn_status_history.to_state_id` = `ACTIVATED`
-- COUNT bản ghi `to_state_id` = `ACTIVATED` theo `msisdn` = `1` (lần đầu tiên duy nhất)
-- Trạng thái chuyển xảy ra trong vòng 30–60 phút tính từ thời điểm BSS gọi CVM
+- Nhận bản tin `CDR_ACTIVE` hợp lệ (đủ 118 vị trí, `CDR_ERROR_NO` = 0, chưa xử lý `SESSION_ID` này)
+- Cặp số thuê bao + `SUB_ID` chưa có trong sổ kích hoạt của CVM → `lifecycle_number` = 1 (lần đầu, hoặc chủ mới trên số cũ)
+- CVM nhận bản tin trong vòng 24 giờ kể từ `EVENT_BEGIN_TIME`
 
 **Điều kiện chặn (bất kỳ một điều kiện dưới đây):**
-- COUNT bản ghi `to_state_id` = `ACTIVATED` theo `msisdn` > `1` — là SIM tái kích hoạt, không phải KH mới
+- Cặp số + `SUB_ID` đã có trong sổ → kích hoạt lại, không phải KH mới (OCS gửi lại `CDR_ACTIVE` khi kích hoạt lại)
+- Số có trong danh sách nền (thuê bao tồn tại trước ngày chạy chính thức) với `SUB_ID` chưa biết → coi là kích hoạt lại
+- Bản tin đến trễ quá 24 giờ → không gửi, nhưng vẫn ghi NGAY_0
 
 **Nhánh xử lý:**
-- Không có nhánh — chỉ có 1 luồng duy nhất: ghi nhận NGAY_0 nội bộ và gửi USSD chào mừng
-- Nội dung cá nhân hóa theo `segment_age`, `segment_job` nếu có — fallback về nội dung chung nếu thiếu
+- Không có nhánh — chỉ có 1 luồng duy nhất: ghi nhận NGAY_0 nội bộ và gửi tin chào mừng theo lịch campaign (mục tiêu 30–60 phút sau kích hoạt)
+- Nội dung cá nhân hóa theo `segment_age`, `segment_job` khi có (giai đoạn sau) — giai đoạn 1 dùng nội dung chung
 
 ---
 

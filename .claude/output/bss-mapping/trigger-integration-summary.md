@@ -13,7 +13,7 @@
 
 | Nhóm vòng đời | Nhánh nghiệp vụ | Mã | Tên trigger/event | Loại xử lý | Cơ chế tích hợp | Timing/SLA chính | Ghi chú |
 |---|---|---|---|---|---|---|---|
-| NHÓM 1 — Kích hoạt | VIỄN THÔNG | `E01` | SIM kích hoạt lần đầu | `Near Realtime` | Push Event API từ BSS sang CVM | 30–60 phút sau khi SIM ACTIVE lần đầu | Mốc `NGAY_0`; dùng `msisdn_status_history.change_date` |
+| NHÓM 1 — Kích hoạt | VIỄN THÔNG | `E01` | SIM kích hoạt lần đầu | `Near Realtime` | OCS phát bản tin `CDR_ACTIVE` lên Kafka (topic `t-mvno-ocs-active`), CVM nhận | 30–60 phút sau khi SIM kích hoạt | Mốc `NGAY_0` = `EVENT_BEGIN_TIME` của bản tin được CVM kết luận là lần đầu; OCS gửi lại khi kích hoạt lại nên CVM tự lọc. Chi tiết: `trigger-spec-e01.md` |
 | NHÓM 1 — Kích hoạt | APP | `E02` | Chưa cài app sau 24h kích hoạt SIM | `Offline/Batch` | Push CSV từ BSS sang CVM | BSS push 02:00–04:00; CVM gửi khoảng 09:00 | Batch D+1 |
 | NHÓM 2 — Sử dụng | VIỄN THÔNG | `E05` | Chưa phát sinh cước sau 72h | `Offline/Batch` | OCS nightly sang BSS, BSS push CSV | Push CSV 02:00–04:00 | Tổng data/voice/SMS = 0 trong 3 ngày |
 | NHÓM 2 — Sử dụng | VIỄN THÔNG | `E06` | Cuộc gọi thất bại | `Near Realtime` | OCS gọi API CVM | CVM gửi USSD trong vòng 2 phút | Reactive sau lỗi cuộc gọi |

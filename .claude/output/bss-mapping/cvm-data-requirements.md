@@ -33,10 +33,10 @@
 | Số điện thoại (MSISDN) | 🟡 BSS | `crm.subscribers` | `msisdn` | Push Event / Push CSV | ✅ Có sẵn | Tất cả |
 | Mã khách hàng | 🟡 BSS | `crm.subscribers` | `customer_id` | Push Event / Push CSV | ✅ Có sẵn | E01, U01–U10 |
 | Trạng thái thuê bao | 🟡 BSS | `crm.subscribers` | `status` | Push CSV | ✅ Có sẵn | U10 (lọc ACTIVE) |
-| Ngày kích hoạt SIM (NGAY_0) | 🟡 BSS | `resource.sims` | `activation_date` | Push Event (E01) | ✅ Có sẵn | E01, E02, E05, E07, E11, U09 |
+| Ngày kích hoạt SIM (NGAY_0) | 🔴 OCS | Bản tin `CDR_ACTIVE` | `EVENT_BEGIN_TIME` (vị trí 23) | Kafka topic `t-mvno-ocs-active` (E01) | ✅ Có sẵn | E01, E02, E05, E07, E11, U09 |
 | Loại SIM | 🟡 BSS | `resource.sims` | `sim_type` | Push Event / Push CSV | ✅ Có sẵn | E01, E02, U07 |
 | Mã ICCID | 🟡 BSS | `resource.sims` | `iccid` | Push Event | ✅ Có sẵn | E01, U07 |
-| Số lần kích hoạt SIM | 🟡 BSS | `crm.subscriber_lifecycles` | `lifecycle_number` | Push Event | ✅ Có sẵn | E01 (điều kiện chặn: lifecycle > 1) |
+| Số lần kích hoạt SIM | ⚙️ CVM tự tính | Sổ kích hoạt CVM (theo số + `SUB_ID` từ `CDR_ACTIVE`) | `lifecycle_number` | Kafka topic `t-mvno-ocs-active` | ✅ Tính được (cần nạp danh sách nền) | E01 (điều kiện chặn: lifecycle > 1) |
 | Ngày hết hạn gói (BSS side) | 🟡 BSS | `resource.msisdns` | `expiry_date` | Push CSV | ✅ Có sẵn | U02, U03, U06 |
 | Đã chuyển mạng vào (port-in) | 🟡 BSS | `resource.msisdns` | `is_ported`, `port_in_date` | Push CSV | ✅ Có sẵn | Trigger PORT_IN |
 

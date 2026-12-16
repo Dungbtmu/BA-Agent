@@ -38,41 +38,49 @@
 
 #### Event: SIM_KÍCH_HOẠT (E01)
 
-**Trigger bởi:** BSS
-**Yêu cầu kỹ thuật:** BSS gọi API CVM ngay khi SIM chuyển trạng thái ACTIVE lần đầu. Phải đến CVM trong vòng 30–60 phút sau sự kiện.
-**Timing:** Trong vòng 30–60 phút sau khi SIM chuyển trạng thái ACTIVE
+**Nguồn:** OCS — bản tin `CDR_ACTIVE`, topic Kafka `t-mvno-ocs-active` (Cloud-CNTT). CVM là bên nhận, không có API.
+**Cơ chế:** OCS phát bản tin mỗi khi thuê bao được kích hoạt (theo mẫu: gọi tới 900), kể cả khi **kích hoạt lại**. CVM tự xác định lần đầu bằng sổ kích hoạt + danh sách nền.
+**Timing:** Gửi 30–60 phút sau thời điểm kích hoạt (theo lịch gửi của campaign); bản tin đến trễ quá 24h so với thời điểm kích hoạt thì không gửi.
 
-> **Lưu ý nguồn NGAY_0:** Trường `activation_date` phải lấy từ `resource.msisdn_status_history.change_date` (khi `to_state_id` = ACTIVATED, COUNT = 1) — không dùng `resource.sims.activation_date` vì đây có thể là ngày đại lý quét mã nhập kho, chưa phải lúc KH thực sự lắp SIM.
+> **Cập nhật 2026-12-16:** đổi nguồn từ "BSS gọi API CVM" sang bản tin OCS qua Kafka theo file mô tả của CNTT; bỏ các trường BSS không có trong bản tin khỏi nhóm bắt buộc; `{{loai_sim}}` chuyển thành tùy chọn. Đặc tả đầy đủ (quy tắc lần đầu / kích hoạt lại, trường hợp đặc biệt, kịch bản kiểm thử): **`trigger-spec-e01.md`**.
+>
+> **Lưu ý nguồn NGAY_0:** `activation_date` lấy từ `EVENT_BEGIN_TIME` (vị trí 23) của bản tin `CDR_ACTIVE` được CVM kết luận là lần đầu. Kích hoạt lại không ghi đè NGAY_0.
+
+Bản tin là chuỗi giá trị cách nhau bằng `|`, đọc theo vị trí (bắt đầu từ 0, tổng 118 vị trí). Bảng dưới liệt kê dữ liệu CVM dùng cho E01:
 
 | Trường | Kiểu | Bắt buộc | Mô tả | Nguồn tham chiếu | Ví dụ |
 |---|---|---|---|---|---|
-| `event_type` | string | ✅ | Loại sự kiện | CVM nội bộ — không lấy từ nguồn ngoài | `SIM_KICH_HOAT` |
-| `msisdn` | string(15) | ✅ | Số điện thoại thuê bao | `crm.subscribers.msisdn` | `0901234567` |
-| `iccid` | string(20) | ✅ | Mã ICCID của SIM | `resource.sims.iccid` | `8984012345678901234` |
-| `sim_type` | string | ✅ | Loại SIM | `resource.sims.sim_type` | `PHYSICAL` hoặc `ESIM` |
-| `activation_date` | datetime | ✅ | Mốc NGAY_0 — lấy từ `resource.msisdn_status_history.change_date` (lần ACTIVATED đầu tiên) | `resource.msisdn_status_history.change_date` (khi `to_state_id` = ACTIVATED, COUNT = 1) | `2026-05-14 08:30:00` |
-| `lifecycle_number` | integer | ✅ | Số lần kích hoạt (phải = 1) | COUNT bản ghi ACTIVATED trong `resource.msisdn_status_history` theo `msisdn` | `1` |
-| `customer_id` | string | ✅ | Mã khách hàng trong BSS | `crm.subscribers.customer_id` | `CUS-00012345` |
-| `full_name` | string(64) | ✅ | Họ tên khách hàng | `crm.customers.full_name` | `Nguyễn Văn A` |
-| `current_plan` | string | ❌ | Tên gói đang dùng (từ OCS) | OCS — không có bảng BSS | `GOI_DATA_70K` |
-| `device_name` | string | ❌ | Tên thiết bị kích hoạt | `app_install_log.device_name` (SuperApp → Kafka → BSS) | `Samsung Galaxy A55` |
-| `device_type` | string | ❌ | Loại thiết bị | `app_install_log.device_type` (SuperApp → Kafka → BSS) | `ANDROID` hoặc `IOS` |
-| `segment_age` | string | ❌ | Phân khúc tuổi — bóc tách từ `ekyc_data.date_of_birth` trong `crm.request_register_info` hoặc `esim_agency.individual_info`; chỉ có với KH đăng ký qua luồng eKYC | `crm.request_register_info.ekyc_data` → `date_of_birth` hoặc `esim_agency.individual_info` | `19-24` |
-| `segment_job` | string | ❌ | Phân khúc nghề nghiệp — nguồn tương tự `segment_age`; chỉ có với KH đăng ký qua luồng eKYC | `crm.request_register_info.ekyc_data` → nghề nghiệp hoặc `esim_agency.individual_info` | `STUDENT` |
-| `nationality` | string | ❌ | Quốc tịch KH — để CVM chọn ngôn ngữ gửi tin chào mừng phù hợp | `crm.request_register_info.ekyc_data` → loại giấy tờ (CCCD = VN, hộ chiếu = nước ngoài); hoặc `esim_agency.individual_info` — cần xác nhận BSS có trường này không | `VN` hoặc `US` |
-| `accept_language` | string | ❌ | Ngôn ngữ ưu tiên của KH trong app — để CVM gửi tin đúng ngôn ngữ khi `nationality` không đủ | SuperApp — ngôn ngữ KH cài đặt trong ứng dụng | `vi` hoặc `en` |
+| `event_type` | string | ✅ | Loại sự kiện | CVM nội bộ | `SIM_KICH_HOAT` |
+| `msisdn` | string(15) | ✅ | Số thuê bao, chuẩn hóa về dạng `84xxxxxxxxx` | `CDR_ACTIVE` vị trí 2 `BILLING_NBR` (dự phòng vị trí 5 `CALLING_NBR`) | `84755000075` |
+| `sub_id` | string | ✅ | Mã thuê bao trong OCS — phân biệt chủ cũ / chủ mới trên cùng một số | `CDR_ACTIVE` vị trí 22 `SUB_ID` | `101100699` |
+| `activation_date` | datetime | ✅ | Thời điểm kích hoạt — mốc NGAY_0. Định dạng gốc `yyyy-MM-dd hh:mm:ss AM/PM` | `CDR_ACTIVE` vị trí 23 `EVENT_BEGIN_TIME` (dự phòng: phần giờ trong vị trí 26) | `2026-11-30 15:35:39` |
+| `lifecycle_number` | integer | ✅ | Số lần kích hoạt của cặp số + `sub_id`; lần đầu = 1 | CVM tự tính từ sổ kích hoạt | `1` |
+| `source_event_id` | string | ✅ | Khóa chống xử lý trùng | `CDR_ACTIVE` vị trí 26 `SESSION_ID` | `ACTIVATECDR;2026/11/30 15:35:39` |
+| `cdr_error_no` | string | ✅ | Mã lỗi bản ghi; chỉ xét bản ghi = `0` | `CDR_ACTIVE` vị trí 0 `CDR_ERROR_NO` | `0` |
+| `called_number` | string | ❌ | Số được gọi khi kích hoạt — lưu để đối chiếu | `CDR_ACTIVE` vị trí 4 `CALLED_NBR` | `900` |
+| `current_plan` | string | ❌ | Mã gói cước nền (cần danh mục để đổi ra tên) | `CDR_ACTIVE` vị trí 24 `PRICE_PLAN_ID` | `2` |
+| `iccid` | string(20) | ❌ | Mã ICCID của SIM | Không có trong bản tin — giai đoạn sau lấy từ BSS | `8984012345678901234` |
+| `sim_type` | string | ❌ | Loại SIM | Không có trong bản tin — giai đoạn sau lấy từ BSS/eSIM Portal | `PHYSICAL` hoặc `ESIM` |
+| `customer_id` | string | ❌ | Mã khách hàng trong BSS | Không có trong bản tin — giai đoạn sau lấy từ BSS | `CUS-00012345` |
+| `full_name` | string(64) | ❌ | Họ tên khách hàng | Không có trong bản tin — giai đoạn sau lấy từ BSS/CRM | `Nguyễn Văn A` |
+| `device_name` | string | ❌ | Tên thiết bị kích hoạt | SuperApp — giai đoạn sau | `Samsung Galaxy A55` |
+| `device_type` | string | ❌ | Loại thiết bị | SuperApp — giai đoạn sau | `ANDROID` hoặc `IOS` |
+| `segment_age` | string | ❌ | Phân khúc tuổi; chỉ có với KH đăng ký qua eKYC | eKYC/CRM — giai đoạn sau | `19-24` |
+| `segment_job` | string | ❌ | Phân khúc nghề nghiệp; chỉ có với KH đăng ký qua eKYC | eKYC/CRM — giai đoạn sau | `STUDENT` |
+| `nationality` | string | ❌ | Quốc tịch — để chọn ngôn ngữ tin chào mừng | eKYC/CRM — giai đoạn sau | `VN` hoặc `US` |
+| `accept_language` | string | ❌ | Ngôn ngữ KH cài trong app | SuperApp — giai đoạn sau | `vi` hoặc `en` |
 
 **Param template:**
 
 | Param | Bắt buộc | Mô tả | Định dạng | Nguồn dữ liệu | Fallback | Ví dụ |
 |---|---|---|---|---|---|---|
-| `{{ten_kh}}` | ✅ | Họ tên khách hàng để cá nhân hóa lời chào | Văn bản | `crm.customers.full_name` | `"Quý khách"` | `Nguyễn Văn A` |
-| `{{so_dien_thoai}}` | ✅ | Số điện thoại thuê bao vừa kích hoạt | Văn bản | `crm.subscribers.msisdn` | — | `0901234567` |
-| `{{loai_sim}}` | ✅ | Loại SIM KH đang dùng (SIM vật lý hay eSIM) | Văn bản | `resource.sims.sim_type` | — | `ESIM` |
-| `{{ten_goi}}` | ❌ | Tên gói cước đang active để gợi ý nâng gói | Văn bản | OCS — `current_plan` (optional trong payload) | `"gói đang dùng"` | `GOI_DATA_70K` |
-| `{{ten_thiet_bi}}` | ❌ | Tên thiết bị KH đang dùng để cá nhân hóa nội dung | Văn bản | SuperApp → `app_install_log.device_name` | bỏ qua câu đề cập thiết bị | `Samsung Galaxy A55` |
-| `{{phan_khuc_tuoi}}` | ❌ | Phân khúc độ tuổi để gửi nội dung phù hợp nhóm | Văn bản | `ekyc_data` → `segment_age` | không hiển thị nội dung theo phân khúc | `19-24` |
-| `{{quoc_tich}}` | ❌ | Quốc tịch KH để CVM chọn ngôn ngữ gửi tin | Văn bản | `ekyc_data` → `nationality` | `"VN"` (mặc định tiếng Việt) | `VN` |
+| `{{ten_kh}}` | ❌ | Họ tên khách hàng để cá nhân hóa lời chào | Văn bản | Chưa có trong `CDR_ACTIVE` — giai đoạn sau từ BSS/CRM | `"Quý khách"` | `Nguyễn Văn A` |
+| `{{so_dien_thoai}}` | ✅ | Số điện thoại thuê bao vừa kích hoạt | Văn bản | `CDR_ACTIVE` vị trí 2, đã chuẩn hóa | — | `84755000075` |
+| `{{loai_sim}}` | ❌ | Loại SIM KH đang dùng (SIM vật lý hay eSIM) | Văn bản | Chưa có trong `CDR_ACTIVE` — giai đoạn sau từ BSS/eSIM Portal | Bỏ câu đề cập loại SIM | `ESIM` |
+| `{{ten_goi}}` | ❌ | Tên gói cước để gợi ý nâng gói | Văn bản | `CDR_ACTIVE` vị trí 24 `PRICE_PLAN_ID`, tra danh mục gói | `"gói đang dùng"` | `GOI_DATA_70K` |
+| `{{ten_thiet_bi}}` | ❌ | Tên thiết bị KH đang dùng để cá nhân hóa nội dung | Văn bản | SuperApp — giai đoạn sau | bỏ qua câu đề cập thiết bị | `Samsung Galaxy A55` |
+| `{{phan_khuc_tuoi}}` | ❌ | Phân khúc độ tuổi để gửi nội dung phù hợp nhóm | Văn bản | eKYC — giai đoạn sau | không hiển thị nội dung theo phân khúc | `19-24` |
+| `{{quoc_tich}}` | ❌ | Quốc tịch KH để CVM chọn ngôn ngữ gửi tin | Văn bản | eKYC — giai đoạn sau | `"VN"` (mặc định tiếng Việt) | `VN` |
 
 ---
 
@@ -91,7 +99,7 @@
 |---|---|---|---|---|---|
 | `msisdn` | string(15) | ✅ | Số điện thoại | `crm.subscribers.msisdn` | `0901234567` |
 | `full_name` | string(64) | ✅ | Họ tên KH | `crm.customers.full_name` | `Nguyễn Văn A` |
-| `activation_date` | datetime | ✅ | Thời điểm kích hoạt SIM (NGAY_0) | `resource.msisdn_status_history.change_date` (lần ACTIVATED đầu tiên) | `2026-05-13 08:30:00` |
+| `activation_date` | datetime | ✅ | Thời điểm kích hoạt SIM (NGAY_0) | NGAY_0 trong sổ kích hoạt của CVM — ghi từ `EVENT_BEGIN_TIME` của bản tin OCS `CDR_ACTIVE` (E01, lần đầu) | `2026-05-13 08:30:00` |
 | `sim_type` | string | ✅ | Loại SIM | `resource.sims.sim_type` | `PHYSICAL` |
 | `device_name` | string | ❌ | Tên thiết bị kích hoạt | `app_install_log.device_name` (SuperApp → Kafka → BSS) | `Samsung Galaxy A55` |
 | `segment_age` | string | ❌ | Phân khúc tuổi | `crm.request_register_info.ekyc_data` → `date_of_birth` hoặc `esim_agency.individual_info` | `19-24` |
@@ -458,7 +466,7 @@
 | Cột | Kiểu | Bắt buộc | Mô tả | Nguồn tham chiếu | Ví dụ |
 |---|---|---|---|---|---|
 | `msisdn` | string(15) | ✅ | Số điện thoại | `crm.subscribers.msisdn` | `0901234567` |
-| `activation_date` | datetime | ✅ | NGAY_0 | `resource.msisdn_status_history.change_date` (lần ACTIVATED đầu tiên) | `2026-05-11 09:00:00` |
+| `activation_date` | datetime | ✅ | NGAY_0 | NGAY_0 trong sổ kích hoạt của CVM — ghi từ `EVENT_BEGIN_TIME` của bản tin OCS `CDR_ACTIVE` (E01, lần đầu) | `2026-05-11 09:00:00` |
 | `data_usage_d1_mb` | float | ✅ | Lưu lượng data ngày 1 (MB) | OCS → BSS nightly batch | `0` |
 | `data_usage_d2_mb` | float | ✅ | Lưu lượng data ngày 2 (MB) | OCS → BSS nightly batch | `0` |
 | `data_usage_d3_mb` | float | ✅ | Lưu lượng data ngày 3 (MB) | OCS → BSS nightly batch | `0` |
@@ -1039,7 +1047,7 @@
 |---|---|---|---|---|---|
 | `msisdn` | string(15) | ✅ | Số điện thoại | `crm.subscribers.msisdn` | `0901234567` |
 | `full_name` | string(64) | ✅ | Họ tên KH | `crm.customers.full_name` | `Nguyễn Văn A` |
-| `activation_date` | datetime | ✅ | NGAY_0 | `resource.msisdn_status_history.change_date` (lần ACTIVATED đầu tiên) | `2026-05-07 08:00:00` |
+| `activation_date` | datetime | ✅ | NGAY_0 | NGAY_0 trong sổ kích hoạt của CVM — ghi từ `EVENT_BEGIN_TIME` của bản tin OCS `CDR_ACTIVE` (E01, lần đầu) | `2026-05-07 08:00:00` |
 | `completed_tasks` | integer | ✅ | Số nhiệm vụ đã hoàn thành | `task_log.completed_task_count` (SuperApp → Kafka → BSS) | `4` |
 | `trigger_reason` | string | ✅ | Lý do kích hoạt | BSS tổng hợp: `DAY_7` nếu đúng N+7, `TASK_3` nếu tasks ≥ 3 | `DAY_7` hoặc `TASK_3` |
 | `total_data_d1_d7_mb` | float | ✅ | Tổng data D1–D7 (MB) | OCS → BSS nightly batch | `3840` |
@@ -1077,7 +1085,7 @@
 |---|---|---|---|---|---|
 | `msisdn` | string(15) | ✅ | Số điện thoại | `crm.subscribers.msisdn` | `0901234567` |
 | `full_name` | string(64) | ✅ | Họ tên KH | `crm.customers.full_name` | `Nguyễn Văn A` |
-| `activation_date` | datetime | ✅ | NGAY_0 | `resource.msisdn_status_history.change_date` (lần ACTIVATED đầu tiên) | `2026-04-14 08:00:00` |
+| `activation_date` | datetime | ✅ | NGAY_0 | NGAY_0 trong sổ kích hoạt của CVM — ghi từ `EVENT_BEGIN_TIME` của bản tin OCS `CDR_ACTIVE` (E01, lần đầu) | `2026-04-14 08:00:00` |
 | `total_data_gb` | float | ✅ | Tổng data N1–N30 (GB) | OCS → BSS nightly batch (tổng hợp N1–N30) | `18.5` |
 | `total_voice_min` | float | ✅ | Tổng thoại N1–N30 (phút) | OCS → BSS nightly batch (tổng hợp N1–N30) | `210` |
 | `topup_count` | integer | ✅ | Số lần nạp tiền N1–N30 | OCS → BSS nightly batch | `3` |
