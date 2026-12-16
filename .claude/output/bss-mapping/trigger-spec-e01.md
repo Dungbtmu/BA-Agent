@@ -1,9 +1,9 @@
 # Đặc tả Trigger E01 — SIM kích hoạt lần đầu
 
-> Phiên bản: v1 — 16/12/2026
-> Trạng thái: **DRAFT — sẵn sàng cho Dev bắt đầu, còn 7 câu hỏi mở cần CNTT xác nhận (Mục 10)**
+> Phiên bản: v1.1 — 16/12/2026 (đối chiếu lại với sheet "Data Contract Template CVM")
+> Trạng thái: **DRAFT — sẵn sàng cho Dev bắt đầu, còn 9 câu hỏi mở cần CNTT/BSS/PO xác nhận (Mục 10)**
 > Nguồn dữ liệu: bản tin OCS `CDR_ACTIVE` qua Kafka của Cloud-CNTT — theo file `Mo ta cac truong event Kafka va CDR 2026 (update).xlsx` (CNTT gửi, 16/12/2026)
-> Danh sách điều kiện lọc: Google Sheet `Trigger-CVM`, sheet "Điều kiện con (Trigger)", mã E01
+> Đối chiếu với: Google Sheet `Trigger-CVM` — sheet **"Data Contract Template CVM"** mục 1.1 (trường dữ liệu, tham số tin nhắn, comment từ BSS) và sheet "Điều kiện con (Trigger)" mã E01 (điều kiện lọc)
 > Tài liệu liên quan: `data-contract-template-lifecycle.md` (Mục 1.1), `trigger-sub-conditions.md` (E01), URD/SRS CVM `urd-srs-v4.md` Mục II.6 (pipeline chặn gửi chung)
 
 ---
@@ -22,7 +22,7 @@
 | Kênh gợi ý | USSD (theo tài liệu tích hợp hiện có); kênh thực tế do campaign cấu hình |
 | Trigger phụ thuộc vào E01 | E02 (chưa cài app sau 24h), E05 (chưa phát sinh cước sau 72h), E07 (mốc 7 ngày), E11 (tổng kết ngày 30), U09 (kỷ niệm ngày kích hoạt SIM) — tất cả tính thời gian từ NGAY_0 do E01 ghi nhận |
 
-**Vì sao làm E01 trước:** chỉ cần một loại bản tin, mỗi bản tin tương ứng đúng một sự kiện kích hoạt, cả 3 điều kiện bắt buộc trên Sheet đều lấy được từ bản tin hoặc tính trực tiếp, và không phụ thuộc danh mục nào chưa có.
+**Vì sao làm E01 trước:** chỉ cần một loại bản tin, mỗi bản tin tương ứng đúng một sự kiện kích hoạt, cả 3 điều kiện lọc bắt buộc và 4/8 trường bắt buộc của Data Contract đều lấy được từ bản tin hoặc tính trực tiếp, và không phụ thuộc danh mục nào chưa có.
 
 ---
 
@@ -78,39 +78,93 @@ Các loại bản tin OCS ghi số không thống nhất (`CDR_ACTIVE` có đầ
 
 ---
 
-## 3. Đối chiếu điều kiện lọc trên Sheet với bản tin
+## 3. Đối chiếu với Data Contract Template CVM
 
-9 điều kiện lọc của E01 trên sheet "Điều kiện con (Trigger)":
+Nguồn đối chiếu: Google Sheet `Trigger-CVM`, sheet **"Data Contract Template CVM"**, mục **1.1 Event: SIM_KÍCH_HOẠT (E01)** — 15 trường dữ liệu và 7 tham số tin nhắn, kèm cột "Comment từ BSS".
 
-| Tên trường | Tên điều kiện | Kiểu | Toán tử | Mức độ | Nguồn | Cách lấy / tính | Giai đoạn 1 |
+### 3.1 Khác biệt lớn về cách nhận dữ liệu
+
+| Nội dung | Data Contract trên Sheet | Thực tế theo file mô tả Kafka (16/12/2026) |
+|---|---|---|
+| Ai gửi | BSS gọi API sang CVM | OCS phát bản tin `CDR_ACTIVE` lên Kafka, CVM tự đọc |
+| Khi nào gửi | Khi SIM chuyển trạng thái ACTIVE **lần đầu** | Mỗi lần kích hoạt, **kể cả kích hoạt lại** — CVM phải tự lọc lần đầu (BR-E01-06) |
+| Hình thức | Bản tin có tên trường (`msisdn`, `iccid`…) | Một dòng chữ, các giá trị cách nhau bằng dấu gạch đứng, đọc theo vị trí |
+| Nguồn NGAY_0 | Bảng lịch sử trạng thái số của BSS (`resource.msisdn_status_history`, lần ACTIVATED đầu tiên) | `EVENT_BEGIN_TIME` (vị trí 23) của bản tin được CVM kết luận là lần đầu |
+| Thông tin khách hàng (tên, mã KH, ngày sinh…) | BSS gửi kèm | Bản tin OCS **không có**. Phải bổ sung bằng nguồn khác ở giai đoạn sau |
+
+Hệ quả: Data Contract trên Sheet cần sửa lại theo Mục 3.2 và 3.3 — xem đề xuất ở cột cuối.
+
+### 3.2 Đối chiếu 15 trường dữ liệu
+
+Ký hiệu cột "Giai đoạn 1": ✅ có ngay · ⚠️ có nhưng dạng hạn chế · ❌ chưa có.
+
+| # | Trường | Bắt buộc (Sheet) | Comment từ BSS | Nguồn trong bản tin OCS | Cách lấy / tính | Giai đoạn 1 | Đề xuất sửa Data Contract |
 |---|---|---|---|---|---|---|---|
-| `lifecycle_number` | Số lần kích hoạt | integer | =, !=, >, >= | **Bắt buộc** | CVM tự tính | Số lần kích hoạt của cặp *số thuê bao + `SUB_ID`*, đếm trong sổ kích hoạt của CVM (BR-E01-06). Lần đầu = 1 | ✅ |
-| `activation_date` | Ngày giờ kích hoạt | datetime | BEFORE, AFTER, BETWEEN | **Bắt buộc** | `CDR_ACTIVE` vị trí 23 | Lấy thẳng, đọc theo Mục 2.4 | ✅ |
-| `hours_since_activation` | Số giờ từ khi kích hoạt | integer | >=, <= | **Bắt buộc** | CVM tự tính | Thời điểm xét trừ `activation_date`, làm tròn xuống theo giờ | ✅ |
-| `package_code` | Gói cước hiện tại | string | =, !=, IN, NOT IN, IS NULL | Tùy chọn | `CDR_ACTIVE` vị trí 24 | Lấy thẳng mã `PRICE_PLAN_ID`. Giao diện hiển thị mã số cho đến khi có danh mục gói (OQ-E01-5) | ✅ (dạng mã) |
-| `sim_type` | Loại SIM | enum | =, !=, IN, NOT IN | Tùy chọn | Không có trong bản tin | Cần BSS/eSIM Portal. Ẩn hoặc báo "chưa có dữ liệu" trong giai đoạn 1 | ❌ |
-| `segment_age` | Phân khúc tuổi | enum | =, IN, NOT IN | Tùy chọn | Không có | Cần eKYC/CRM | ❌ |
-| `segment_job` | Phân khúc nghề nghiệp | enum | IN | Tùy chọn | Không có | Cần eKYC/CRM | ❌ |
-| `activation_source` | Nguồn kích hoạt | enum | IN | Tùy chọn | Không có | Cần BSS/CRM | ❌ |
-| `nationality` | Quốc tịch | enum | IN, NOT IN | Tùy chọn | Không có | Cần eKYC/CRM | ❌ |
+| 1 | `event_type` | ✅ | — | Không cần | CVM tự gắn giá trị `SIM_KICH_HOAT` | ✅ | Giữ nguyên |
+| 2 | `msisdn` | ✅ | — | `CDR_ACTIVE` vị trí 2 (`BILLING_NBR`), dự phòng vị trí 5 | Lấy thẳng, chuẩn hóa về `84xxxxxxxxx` (Mục 2.5) | ✅ | Giữ bắt buộc. Sửa ví dụ `901234567` thành `84901234567` cho đúng dạng chuẩn hóa |
+| 3 | `iccid` | ✅ | — | **Không có.** Bản tin chỉ có `BILLING_IMSI` (vị trí 1) — mã IMSI, khác ICCID | — | ❌ | Chuyển sang **tùy chọn**. E01 không dùng ICCID cho điều kiện lọc hay nội dung tin |
+| 4 | `sim_type` | ✅ | — | **Không có** | — | ❌ | Chuyển sang **tùy chọn**, giai đoạn sau (cần BSS/eSIM Portal). Kéo theo `{{loai_sim}}` thành tùy chọn (Mục 4) |
+| 5 | `activation_date` | ✅ | — | `CDR_ACTIVE` vị trí 23 (`EVENT_BEGIN_TIME`), dự phòng phần giờ trong vị trí 26 | Lấy thẳng, đọc theo Mục 2.4. Là NGAY_0 khi bản tin là lần đầu | ✅ | Giữ bắt buộc. Sửa "Nguồn tham chiếu" từ `resource.msisdn_status_history.change_date` thành `CDR_ACTIVE` vị trí 23; bỏ dòng "Lưu ý nguồn NGAY_0" cũ |
+| 6 | `lifecycle_number` | ✅ | **"Check lại"** | Không có sẵn | **CVM tự đếm** trong sổ kích hoạt theo cặp số thuê bao + `SUB_ID` (BR-E01-04 đến 06) | ✅ | Giữ bắt buộc, sửa nguồn thành "CVM tự tính". **Trả lời comment BSS:** BSS không cần đếm, vì OCS gửi `CDR_ACTIVE` cả khi kích hoạt lại; CVM tự đếm. Điều CVM cần từ BSS/CNTT chỉ là danh sách nền một lần (OQ-E01-3) |
+| 7 | `customer_id` | ✅ | — | **Không có.** Thay bằng `SUB_ID` (vị trí 22) — mã thuê bao trong OCS | Lấy thẳng `SUB_ID` | ⚠️ (dùng `SUB_ID` thay) | Chuyển `customer_id` sang **tùy chọn**; **thêm trường mới `sub_id` bắt buộc** — cần để phân biệt chủ thuê bao cũ/mới trên cùng một số |
+| 8 | `full_name` | ✅ | — | **Không có** | — | ❌ | Chuyển sang **tùy chọn**, giai đoạn sau (BSS/CRM). `{{ten_kh}}` dùng giá trị thay thế "Quý khách" |
+| 9 | `current_plan` | ❌ | — | `CDR_ACTIVE` vị trí 24 (`PRICE_PLAN_ID`) | Lấy thẳng — nhưng là **mã số** (ví dụ `2`), không phải tên gói | ⚠️ (mã) | Giữ tùy chọn. Sửa mô tả: "Mã gói cước nền (`PRICE_PLAN_ID`)"; tên gói chỉ có khi có danh mục gói (OQ-E01-5) |
+| 10 | `device_name` | ❌ | — | **Không có** (bản tin không có IMEI/thiết bị) | — | ❌ | Giữ tùy chọn. Nguồn SuperApp, giai đoạn sau |
+| 11 | `device_type` | ❌ | — | **Không có** | — | ❌ | Như `device_name` |
+| 12 | `segment_age` | ❌ | **"Truyền Ngày sinh => CVM tự phân loại"** | **Không có** | Khi BSS truyền ngày sinh: CVM tính tuổi tại ngày kích hoạt rồi xếp nhóm | ❌ | Đổi trường thành **`date_of_birth`** (BSS truyền), `segment_age` do CVM tự tính. Ngưỡng các nhóm tuổi do BA/PO chốt (OQ-E01-8). Giai đoạn sau |
+| 13 | `segment_job` | ❌ | **"Không có"** | **Không có** | — | ❌ | **Bỏ khỏi Data Contract** vì BSS xác nhận không có nguồn. Đồng thời bỏ điều kiện lọc `segment_job` khỏi danh sách điều kiện của E01 |
+| 14 | `nationality` | ❌ | **"Dựa theo CCCD => 50/50"** | **Không có** | Suy từ loại giấy tờ: CCCD = VN, hộ chiếu = nước ngoài | ❌ | Giữ tùy chọn, giai đoạn sau. Ghi rõ độ tin cậy thấp (BSS đánh giá 50/50); **không nên dùng làm căn cứ duy nhất để chọn ngôn ngữ** — ưu tiên `accept_language` (OQ-E01-9) |
+| 15 | `accept_language` | ❌ | **"App truyền"** | **Không có** | SuperApp truyền | ❌ | Giữ tùy chọn, nguồn SuperApp. Lưu ý: tại thời điểm kích hoạt khách thường **chưa cài app** nên trường này hầu như trống với E01 |
 
-**Kết luận:** cả **3/3 điều kiện bắt buộc** đáp ứng được. 1/6 điều kiện tùy chọn có ngay; 5 điều kiện còn lại để giai đoạn sau, khi CVM lấy được thông tin bổ sung từ BSS/CRM.
+**Kết luận:**
 
-**Hành vi khi campaign dùng điều kiện chưa có dữ liệu** — [A7]: điều kiện tùy chọn không có giá trị thì coi là **không thỏa** (khách không lọt vào phân khúc đó), riêng toán tử `IS NULL` là **thỏa**. Để tránh QTV cấu hình nhầm, giai đoạn 1 nên ẩn 5 điều kiện chưa có dữ liệu khỏi Campaign Builder.
+- Trong 8 trường đang bắt buộc trên Sheet, **4 trường lấy được ngay** (`event_type`, `msisdn`, `activation_date`, `lifecycle_number`) và **4 trường không có** trong bản tin OCS (`iccid`, `sim_type`, `customer_id`, `full_name`). 4 trường không có cần chuyển sang tùy chọn — nếu giữ bắt buộc, E01 không triển khai được.
+- Cần **thêm 1 trường bắt buộc mới: `sub_id`**.
+- Trong 7 trường tùy chọn, chỉ `current_plan` có ngay (dạng mã). `segment_job` đề xuất bỏ. Các trường còn lại để giai đoạn sau.
+- Ngoài 15 trường trên, CVM lưu thêm `called_number` (vị trí 4) và `source_event_id` (vị trí 26) để đối chiếu và chống trùng — xem Mục 7.
+
+### 3.3 Điều kiện lọc của campaign
+
+Đối chiếu nhanh với 9 điều kiện lọc của E01 trên sheet "Điều kiện con (Trigger)" — điều kiện lọc dùng chính các trường ở Mục 3.2:
+
+| Điều kiện | Mức độ | Dựa trên trường | Giai đoạn 1 |
+|---|---|---|---|
+| `lifecycle_number` | **Bắt buộc** | #6 | ✅ |
+| `activation_date` | **Bắt buộc** | #5 | ✅ |
+| `hours_since_activation` | **Bắt buộc** | CVM tính = thời điểm xét trừ `activation_date`, làm tròn xuống theo giờ | ✅ |
+| `package_code` | Tùy chọn | #9 (dạng mã) | ✅ (dạng mã) |
+| `sim_type` | Tùy chọn | #4 | ❌ |
+| `segment_age` | Tùy chọn | #12 | ❌ |
+| `segment_job` | Tùy chọn | #13 — BSS không có nguồn | ❌ — đề xuất bỏ |
+| `activation_source` | Tùy chọn | Không có trong Data Contract lẫn bản tin OCS | ❌ — cần bổ sung trường vào Data Contract nếu muốn giữ (OQ-E01-4) |
+| `nationality` | Tùy chọn | #14 | ❌ |
+
+**Kết luận:** 3/3 điều kiện bắt buộc đáp ứng được; 1/6 điều kiện tùy chọn có ngay.
+
+**Hành vi khi campaign dùng điều kiện chưa có dữ liệu** — [A7]: điều kiện tùy chọn không có giá trị thì coi là **không thỏa** (khách không lọt vào phân khúc đó), riêng toán tử `IS NULL` là **thỏa**. Để tránh QTV cấu hình nhầm, giai đoạn 1 nên ẩn các điều kiện chưa có dữ liệu khỏi Campaign Builder.
+
+**Phát hiện thêm:** `activation_source` có trong danh sách điều kiện lọc nhưng **không có trường tương ứng trong Data Contract** — hai sheet đang lệch nhau, cần BA/PO quyết định bổ sung trường hay bỏ điều kiện.
 
 ---
 
 ## 4. Tham số đưa vào nội dung tin nhắn
 
-| Tham số | Bắt buộc | Nguồn giai đoạn 1 | Giá trị thay thế khi không có | Ví dụ |
-|---|---|---|---|---|
-| `{{so_dien_thoai}}` | ✅ | `CDR_ACTIVE` vị trí 2, đã chuẩn hóa | — (luôn có) | `84755000075` |
-| `{{ten_kh}}` | ❌ | Chưa có trong bản tin — giai đoạn sau lấy từ BSS/CRM | `"Quý khách"` | `Nguyễn Văn A` |
-| `{{loai_sim}}` | ❌ (đổi từ bắt buộc) | Chưa có trong bản tin — giai đoạn sau lấy từ BSS/eSIM Portal | Bỏ câu đề cập loại SIM | `ESIM` |
-| `{{ten_goi}}` | ❌ | `CDR_ACTIVE` vị trí 24, tra danh mục gói ra tên | `"gói đang dùng"` | `GOI_DATA_70K` |
-| `{{ten_thiet_bi}}` | ❌ | Không có | Bỏ câu đề cập thiết bị | `Samsung Galaxy A55` |
-| `{{phan_khuc_tuoi}}` | ❌ | Không có | Không hiển thị nội dung theo phân khúc | `19-24` |
-| `{{quoc_tich}}` | ❌ | Không có | `"VN"` (gửi tiếng Việt) | `VN` |
+Đối chiếu với phần "Param template" của E01 trên sheet "Data Contract Template CVM":
+
+| Tham số | Bắt buộc (Sheet) | Bắt buộc (đề xuất) | Nguồn trên Sheet | Nguồn giai đoạn 1 | Giá trị thay thế khi không có | Ví dụ |
+|---|---|---|---|---|---|---|
+| `{{so_dien_thoai}}` | ✅ | ✅ | `crm.subscribers.msisdn` | `CDR_ACTIVE` vị trí 2, đã chuẩn hóa | — (luôn có) | `84755000075` |
+| `{{ten_kh}}` | ✅ | ❌ | `crm.customers.full_name` | Chưa có — giai đoạn sau từ BSS/CRM | `"Quý khách"` (Sheet đã có) | `Nguyễn Văn A` |
+| `{{loai_sim}}` | ✅ | ❌ | `resource.sims.sim_type` | Chưa có — giai đoạn sau từ BSS/eSIM Portal | Bỏ câu đề cập loại SIM (**mới thêm**, Sheet đang để trống) | `ESIM` |
+| `{{ten_goi}}` | ❌ | ❌ | OCS — `current_plan` | `CDR_ACTIVE` vị trí 24, tra danh mục gói ra tên | `"gói đang dùng"` | `GOI_DATA_70K` |
+| `{{ten_thiet_bi}}` | ❌ | ❌ | SuperApp | Không có | Bỏ câu đề cập thiết bị | `Samsung Galaxy A55` |
+| `{{phan_khuc_tuoi}}` | ❌ | ❌ | eKYC → `segment_age` | Không có — giai đoạn sau CVM tự tính từ ngày sinh BSS truyền | Không hiển thị nội dung theo phân khúc | `19-24` |
+| `{{quoc_tich}}` | ❌ | ❌ | eKYC → `nationality` | Không có | `"VN"` (gửi tiếng Việt) | `VN` |
+
+**Hai điểm cần sửa trên Sheet:**
+
+1. `{{ten_kh}}` đang ghi **bắt buộc** nhưng lại có giá trị thay thế "Quý khách" — hai thông tin mâu thuẫn. Đề xuất ghi là tùy chọn, giữ giá trị thay thế.
+2. `{{loai_sim}}` bắt buộc và không có giá trị thay thế → nếu giữ, mọi tin E01 giai đoạn 1 sẽ lỗi vì thiếu dữ liệu. Đề xuất chuyển tùy chọn, khi thiếu thì bỏ câu đề cập loại SIM.
 
 **Lưu ý cho QTV soạn mẫu tin:** trong giai đoạn 1, mẫu tin E01 chỉ nên dùng `{{so_dien_thoai}}`, `{{ten_kh}}` (sẽ hiện "Quý khách") và `{{ten_goi}}` (sẽ hiện "gói đang dùng" nếu chưa có danh mục).
 
@@ -313,10 +367,15 @@ Dùng số thuê bao giả định `84755000075`, `SUB_ID` `101100699`, trừ kh
 - [ ] OQ-E01-1: Trong bản tin `CDR_Change_State`, mã trạng thái `G`, `A` (và các mã khác) nghĩa là gì? Nếu `G` = "chưa từng kích hoạt" thì chuyển `G` sang `A` có thể dùng làm dấu hiệu lần đầu, kiểm tra chéo với BR-E01-06.
 - [ ] OQ-E01-2: `SUB_ID` có đổi khi số bị thu hồi rồi cấp cho chủ mới không? (kiểm chứng [A3])
 - [ ] OQ-E01-3: CNTT có xuất được một lần danh sách thuê bao đang tồn tại (số thuê bao, `SUB_ID`, ngày kích hoạt) để làm danh sách nền không?
-- [ ] OQ-E01-4: `CDR_ACTIVE` có luôn gắn với cuộc gọi 900 không, hay còn cách kích hoạt khác (eSIM, kích hoạt tại cửa hàng)?
+- [ ] OQ-E01-4: `CDR_ACTIVE` có luôn gắn với cuộc gọi 900 không, hay còn cách kích hoạt khác (eSIM, kích hoạt tại cửa hàng)? Nếu có, CVM cần biết nguồn kích hoạt để làm điều kiện `activation_source` — trường này hiện chưa có trong Data Contract.
 - [ ] OQ-E01-5: Danh mục `PRICE_PLAN_ID` (mã ra tên gói) lấy ở đâu?
 - [ ] OQ-E01-6: `EVENT_BEGIN_TIME` theo giờ Việt Nam hay UTC? (kiểm chứng [A4])
 - [ ] OQ-E01-7: Ý nghĩa giá trị `CDR_ERROR_NO`; có trường hợp OCS gửi bản tin kích hoạt bị lỗi lên topic không? (kiểm chứng [A5])
+
+### Câu hỏi mở — cần BSS / PO xác nhận
+
+- [ ] OQ-E01-8: (BSS, PO) BSS xác nhận sẽ truyền ngày sinh để CVM tự phân loại tuổi. Truyền qua kênh nào (bản tin Kafka riêng hay danh sách định kỳ), và ngưỡng các nhóm tuổi (ví dụ `19-24`) do ai chốt?
+- [ ] OQ-E01-9: (PO) BSS đánh giá suy quốc tịch từ CCCD chỉ đúng khoảng 50/50. Có giữ `nationality` làm căn cứ chọn ngôn ngữ tin chào mừng không, hay chỉ dùng `accept_language` từ SuperApp (thường trống lúc mới kích hoạt) và mặc định tiếng Việt?
 
 ---
 
@@ -329,5 +388,13 @@ Dùng số thuê bao giả định `84755000075`, `SUB_ID` `101100699`, trừ kh
 | Xác định lần đầu | BSS đếm trước rồi mới gọi CVM | CVM tự xác định bằng sổ kích hoạt + danh sách nền (BR-E01-04 đến 06) |
 | Trường bắt buộc trong dữ liệu nhận | Gồm `iccid`, `sim_type`, `customer_id`, `full_name` | Chỉ còn số thuê bao, `SUB_ID`, thời điểm kích hoạt; 4 trường kia chuyển sang tùy chọn, giai đoạn sau |
 | Tham số `{{loai_sim}}` | Bắt buộc, không có giá trị thay thế | Tùy chọn, bỏ câu đề cập loại SIM khi thiếu |
+| Trường `sub_id` | Không có | **Thêm mới, bắt buộc** — phân biệt chủ thuê bao cũ/mới trên cùng số |
+| `lifecycle_number` (BSS comment "Check lại") | BSS đếm số lần ACTIVATED | CVM tự đếm, BSS không cần làm |
+| `segment_age` (BSS comment "Truyền Ngày sinh => CVM tự phân loại") | BSS gửi nhóm tuổi | BSS gửi ngày sinh, CVM tự xếp nhóm — giai đoạn sau |
+| `segment_job` (BSS comment "Không có") | Trường tùy chọn | Đề xuất bỏ khỏi Data Contract và khỏi điều kiện lọc |
+| `nationality` (BSS comment "Dựa theo CCCD => 50/50") | Trường tùy chọn | Giữ tùy chọn, ghi rõ độ tin cậy thấp (OQ-E01-9) |
+| Tham số `{{ten_kh}}` | Bắt buộc nhưng có giá trị thay thế (mâu thuẫn) | Tùy chọn, giá trị thay thế "Quý khách" |
+
+**Sheet "Data Contract Template CVM" mục 1.1 chưa được sửa** (công cụ không ghi trực tiếp được vào Google Sheet) — BA cập nhật theo cột "Đề xuất sửa Data Contract" ở Mục 3.2 và hai điểm ở Mục 4.
 
 Các file đã cập nhật đồng bộ ngày 16/12/2026: `data-contract-template-lifecycle.md`, `data-contract-template.md`, `trigger-data-mapping.md`, `trigger-integration-summary.md`, `trigger-sub-conditions.md`, `cvm-data-requirements.md` (phần E01).
