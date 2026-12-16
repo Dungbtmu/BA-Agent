@@ -28,13 +28,13 @@
 
 | File | Số dòng | Nội dung và nhận xét |
 |---|---|---|
-| `Thuebao_PTM_VNPOST_20260930.csv` | 3 | Kích hoạt thuê bao mới (Idle sang Active). SUBSCRIBER_ID = MSISDN bỏ "84". Chỉ có ngày. |
+| `Thuebao_PTM_VNPOST_20260930.csv` | 3 | Kích hoạt thuê bao mới (Idle sang Active). SUBSCRIBER_ID = MSISDN bỏ "84". Chỉ có ngày. Bản 3: E01 chuyển sang OCS CDR_ACTIVE (có giờ). |
 | `Thuebao_DK_GOI_VNPOST_20260930.csv` | 3 | Đăng ký gói (PT_DL200_0K). Trùng hoàn toàn 3 thuê bao PTM. TYPE=1 chưa rõ nghĩa. |
 | `Thuebao_GOI_MOI_VNPOST_20260930.csv` | 7 | Gói POTTEL_BIG_1MB, ACCUMULATED_USAGE 1024–1025, PERCENT_USAGE 100%. Cả 7 thuê bao có phát sinh data. |
-| `Thuebao_HUY_GOI_VNPOST_20260930.csv` | 0 | Hủy gói. Chỉ có header, không có dữ liệu. |
+| `Thuebao_HUY_GOI_VNPOST_20260930.csv` | 0 | Hủy gói. Chỉ có header, không có dữ liệu. Vẫn cần vì OCS không có bản tin hủy gói. |
 | `Thuebao_HUY_VNPOST_20260930.csv` | 9 | Ngắt thuê bao (DISCONNECTIONCODE=3). Không có thuê bao nào phát sinh data trong ngày. |
-| `THU_NGHIEM_VNPOST_DATA_20260930.csv` | 4516 | 4143 eG-CDR và 373 S-CDR, 78 thuê bao. 7 cột rỗng hoàn toàn (ID, CHANGE_TIME, REC_ENTITY_ID, ERR_ID, UPLOAD_TIME, CHARGING_ID, RECORD_SEQUENCE_NUMBER). Chỉ có ngày, không có giờ. 825 dòng có DURATION=3600. |
-| `THU_NGHIEM_VNPOST_SMS_20260930.csv` | 16 | Toàn bộ SMS gửi tới đầu số 900 (REC_TYPE=SMT), 9 thuê bao. Duy nhất file có giờ-phút-giây. |
+| `THU_NGHIEM_VNPOST_DATA_20260930.csv` | 4516 | 4143 eG-CDR và 373 S-CDR, 78 thuê bao. 7 cột rỗng hoàn toàn (ID, CHANGE_TIME, REC_ENTITY_ID, ERR_ID, UPLOAD_TIME, CHARGING_ID, RECORD_SEQUENCE_NUMBER). Chỉ có ngày, không có giờ. 825 dòng có DURATION=3600. Bản 3: ưu tiên OCS CDR_Data (có giờ, BYTES rõ đơn vị). |
+| `THU_NGHIEM_VNPOST_SMS_20260930.csv` | 16 | Toàn bộ SMS gửi tới đầu số 900 (REC_TYPE=SMT), 9 thuê bao. File BSS duy nhất có giờ-phút-giây. Bản 3: SMS dùng chính OCS CDR_Sms. |
 
 ### Nguồn 2 — Bản tin OCS qua Kafka (mô tả CNTT 16/12/2026)
 
